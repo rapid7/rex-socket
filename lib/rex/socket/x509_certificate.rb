@@ -19,19 +19,30 @@ class X509Certificate
   # additional certificates are treated as intermediary certificates. This emulates
   # the behavior of web servers like nginx.
   #
+  # Private keys of any type supported by OpenSSL (RSA, EC, Ed25519, ...) are
+  # accepted, in both the traditional and the PKCS#8 format. Encrypted private
+  # keys are not supported.
+  #
   # @param [String] ssl_cert
-  # @return [String, String, Array]
+  # @return [Array(OpenSSL::PKey::PKey, OpenSSL::X509::Certificate, Array<OpenSSL::X509::Certificate>)]
+  #   the private key, the primary certificate and the chain. Each of them is
+  #   nil if it is not present.
+  # @raise [ArgumentError] if the private key is encrypted
+  # @raise [OpenSSL::PKey::PKeyError] if the private key can not be parsed
   def self.parse_pem(ssl_cert)
     cert  = nil
     key   = nil
     chain = nil
 
+    if ssl_cert =~ /Proc-Type:\s*4,ENCRYPTED/ || ssl_cert.include?('-----BEGIN ENCRYPTED PRIVATE KEY-----')
+      raise ArgumentError, 'Encrypted private keys are not supported, the private key must be decrypted first'
+    end
+
     certs = []
     ssl_cert.scan(/-----BEGIN\s*[^\-]+-----+\r?\n[^\-]*-----END\s*[^\-]+-----\r?\n?/nm).each do |pem|
-      if pem =~ /EC PRIVATE KEY/
-        key = OpenSSL::PKey::EC.new(pem)
-      elsif pem =~ /PRIVATE KEY/
-        key = OpenSSL::PKey::RSA.new(pem)
+      if pem =~ /PRIVATE KEY/
+        # An empty password makes OpenSSL fail instead of prompting for one on the console
+        key = OpenSSL::PKey.read(pem, '')
       elsif pem =~ /CERTIFICATE/
         certs << OpenSSL::X509::Certificate.new(pem)
       end
