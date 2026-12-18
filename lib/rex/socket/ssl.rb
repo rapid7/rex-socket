@@ -117,10 +117,15 @@ module Rex::Socket::Ssl
   #
   # @param [Rex::Socket::Parameters] params
   # @return [::OpenSSL::SSL::SSLContext]
+  # @raise [ArgumentError] if +ssl_cert+ is given but does not contain a private
+  #   key and a matching certificate
   def makessl(params)
 
     if params.ssl_cert
       key, cert, chain = ssl_parse_pem(params.ssl_cert)
+      raise ArgumentError, 'The SSL certificate file does not contain a private key' if key.nil?
+      raise ArgumentError, 'The SSL certificate file does not contain a certificate' if cert.nil?
+      raise ArgumentError, 'The private key does not match the SSL certificate' unless cert.check_private_key(key)
     else
       key, cert, chain = ssl_generate_certificate(cert_vars: {cn: params.ssl_cn})
     end
