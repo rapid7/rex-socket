@@ -122,6 +122,13 @@ class Rex::Socket::Comm::Local
   # Creates a socket using the supplied Parameter instance.
   #
   def self.create_by_type(param, type, proto = 0)
+    # A TCP or SCTP client needs a peer to connect to. Without one the socket would be returned
+    # unconnected, and writing to it never completes on some platforms. UDP clients may be unconnected.
+    if !param.server? && (param.tcp? || param.proto == 'sctp') && param.peerhost.to_s.empty?
+      raise Rex::InvalidDestination.new(nil, param.peerport,
+        reason: "A peer host is required for #{param.proto.upcase} client sockets"), caller
+    end
+
     # Detect IPv6 addresses and enable IPv6 accordingly
     if Rex::Socket.support_ipv6?
       # Enable IPv6 dual-bind mode for unbound UDP sockets on Linux

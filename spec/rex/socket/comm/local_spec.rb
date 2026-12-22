@@ -31,6 +31,52 @@ RSpec.describe Rex::Socket::Comm::Local do
       described_class.create_by_type(params, type, proto)
     end
 
+    context 'without a peer host' do
+      let(:params) { Rex::Socket::Parameters.new({ 'PeerPort' => 1234 }) }
+
+      it 'raises an InvalidDestination error' do
+        expect {
+          described_class.create_by_type(params, type, proto)
+        }.to raise_error(Rex::InvalidDestination, /A peer host is required for TCP client sockets/)
+      end
+
+      it 'does not create a socket' do
+        expect(::Socket).to_not receive(:new)
+        expect { described_class.create_by_type(params, type, proto) }.to raise_error(Rex::InvalidDestination)
+      end
+
+      context 'when the socket is a UDP client' do
+        let(:type) { ::Socket::SOCK_DGRAM }
+        let(:proto) { ::Socket::IPPROTO_UDP }
+        let(:params) { Rex::Socket::Parameters.new({ 'Proto' => 'udp' }) }
+
+        before(:each) do
+          allow(sock).to receive(:extend)
+          allow(sock).to receive(:initsock)
+        end
+
+        it 'creates an unconnected socket' do
+          expect(sock).to_not receive(:connect)
+          expect(described_class.create_by_type(params, type, proto)).to eq(sock)
+        end
+      end
+
+      context 'when the socket is a TCP server' do
+        let(:params) { Rex::Socket::Parameters.new({ 'LocalPort' => 0, 'Server' => true }) }
+
+        before(:each) do
+          allow(sock).to receive(:listen)
+          allow(sock).to receive(:extend)
+          allow(sock).to receive(:initsock)
+        end
+
+        it 'creates a listening socket' do
+          expect(sock).to receive(:listen)
+          described_class.create_by_type(params, type, proto)
+        end
+      end
+    end
+
     context 'with proxies set' do
       let(:params) { Rex::Socket::Parameters.new({ 'PeerHost' => '192.0.2.1', 'PeerPort' => 1234, 'Proxies' => 'http:192.0.2.2:8080, socks5:192.0.2.3:1080' }) }
 
